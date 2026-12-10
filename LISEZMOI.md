@@ -1,4 +1,4 @@
-# Éditeur PDF — V0.36
+# Éditeur PDF — V0.37
 
 Un éditeur PDF qui fonctionne entièrement sur votre ordinateur, avec un thème sombre.
 
@@ -29,15 +29,18 @@ Le bouton « Exporter une copie aplatie » fusionne les signatures, les annotati
 
 Au démarrage, l'application vérifie s'il existe une nouvelle version sur GitHub. Le résultat s'affiche dans le bouton en haut à droite :
 
-- **en rouge** : une mise à jour est disponible (version actuelle → dernière version). Cliquez sur le bouton pour ouvrir la page de téléchargement ;
-- **en gris** : « Version à jour V0.xx » (cliquez pour vérifier de nouveau).
+- **en rouge** « Mettre à jour : V0.37 → V0.38 » : cliquez, confirmez, et l'application télécharge la nouvelle version, vérifie sa signature et son empreinte, l'installe, puis propose de redémarrer (le bouton devient vert « Redémarrer en V0.38 ») ;
+- **en gris** « Version à jour V0.xx » (cliquez pour vérifier de nouveau).
+
+La mise à jour automatique fonctionne à partir de la V0.37. Si `EditeurPDF.exe` est dans un dossier protégé (ex. `C:\Program Files`), l'application propose d'ouvrir la page de téléchargement à la place.
 
 ## Sécurité
 
-- **Rien n'est téléchargé ni exécuté automatiquement.** L'application lit seulement le numéro de la dernière version publiée, et vous installez la mise à jour vous-même depuis la page officielle `github.com/DjiZoN/EditeurPDF/releases`.
-- La connexion se fait en HTTPS avec vérification du certificat, vers une adresse fixe écrite dans le code. La réponse est limitée en taille et le numéro de version est validé strictement.
+- **Mises à jour signées.** Chaque version publiée contient un manifeste (`update.json` : version, taille et empreinte SHA-256 de l'exe) signé avec une clé Ed25519 **privée qui ne quitte jamais l'ordinateur du développeur**. L'application ne contient que la clé publique : même quelqu'un qui prendrait le contrôle du compte GitHub ne pourrait pas faire installer un faux programme.
+- Avant d'installer, l'application vérifie dans l'ordre : la signature, que la version signée correspond à la version annoncée, la taille, puis l'empreinte SHA-256 du fichier téléchargé. Au moindre problème, rien n'est installé et la version actuelle reste intacte.
+- Téléchargement en HTTPS uniquement (certificat vérifié), depuis une adresse fixe ; les redirections hors des domaines de GitHub sont refusées.
 - L'application ne contient aucun mot de passe ni jeton, et n'envoie aucune donnée personnelle. Vos PDF ne quittent jamais votre ordinateur.
-- Chaque version publiée indique l'empreinte **SHA-256** de `EditeurPDF.exe`. Pour vérifier le fichier téléchargé :
+- Pour vérifier un exe téléchargé manuellement :
   ```powershell
   Get-FileHash .\EditeurPDF.exe -Algorithm SHA256
   ```
@@ -45,9 +48,11 @@ Au démarrage, l'application vérifie s'il existe une nouvelle version sur GitHu
 
 ## Publier une nouvelle version
 
-1. Changez `VERSION` dans `updater.py` (par exemple `0.36`). Gardez deux chiffres après le point : 0.36, 0.40…
-2. Lancez `.\build.ps1`, puis faites un commit et un push sur `main`.
-3. Créez la release : `gh release create v0.36 dist\EditeurPDF.exe --title "Éditeur PDF V0.36"`.
+La clé privée de signature se trouve dans `Documents\EditeurPDF-signature\signing_key.pem`. **Gardez-en une copie de sauvegarde** (clé USB…) et ne la partagez jamais : sans elle, impossible de publier des mises à jour automatiques.
+
+1. Changez `VERSION` dans `updater.py` (par exemple `0.38`). Gardez deux chiffres après le point : 0.38, 0.40…
+2. Faites un commit.
+3. Lancez `.\publish.ps1 -Version 0.38 -Notes "Nouveautés…"` : il compile, signe, pousse la branche et crée la release GitHub.
 
 ## Recompiler
 
