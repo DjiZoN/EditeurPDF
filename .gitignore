@@ -1,0 +1,18 @@
+# environnement et compilation
+.venv/
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+# fichiers générés par build.ps1
+app.ico
+app.png
+# documents de test / fichiers temporaires
+*.pdf
+*.tmp~
+# secrets (ne jamais committer)
+.env
+*.key
+*.pem
+release/
