@@ -20,7 +20,7 @@ except Exception:  # pragma: no cover
 import pdf_core as C
 import updater
 import viewer as V
-from dialogs import ColorButton, SignatureDialog, WelcomeDialog, qcolor_to_rgb
+from dialogs import ColorButton, SignatureDialog, WelcomeDialog, WhatsNewDialog, qcolor_to_rgb
 
 APP = "Éditeur PDF"
 TEXT = "#e7e9f1"
@@ -252,7 +252,10 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(6000, updater.cleanup_previous)  # l'ancienne version peut encore se fermer
         QTimer.singleShot(800, self.check_updates)
         if not self.settings.value("welcome_done", False, type=bool):
+            self.settings.setValue("last_version", updater.VERSION)
             QTimer.singleShot(350, self.show_welcome)
+        elif self.settings.value("last_version", "") != updater.VERSION:
+            QTimer.singleShot(350, self.show_whats_new)
 
     def show_welcome(self):
         """Message de bienvenue : une seule fois, au tout premier lancement."""
@@ -260,6 +263,18 @@ class MainWindow(QMainWindow):
         self.settings.sync()
         ver = "Version " + updater.fmt(updater.parse_version(updater.VERSION))
         WelcomeDialog(self, ver, icon("mdi6.file-pdf-box", ACCENT).pixmap(64, 64)).exec()
+
+    def show_whats_new(self):
+        """Après une mise à jour (premier lancement d'une nouvelle version) : ce qui a changé."""
+        previous = self.settings.value("last_version", "") or None
+        self.settings.setValue("last_version", updater.VERSION)  # une seule fois par version
+        self.settings.sync()
+        if previous and updater.parse_version(previous) and \
+                updater.parse_version(previous) > updater.parse_version(updater.VERSION):
+            return  # retour à une version plus ancienne : rien à annoncer
+        changes = updater.changes_since(previous)
+        if changes:
+            WhatsNewDialog(self, self._cur(), changes, icon("mdi6.party-popper", ACCENT).pixmap(64, 64)).exec()
 
     # ------------------------------------------------------------ construction UI
     def _hbtn(self, text, ic, slot, tip="", primary=False):

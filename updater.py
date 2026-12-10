@@ -28,7 +28,7 @@ import urllib.request
 
 from PySide6.QtCore import QThread, Signal
 
-VERSION = "0.37"
+VERSION = "0.38"
 REPO = "DjiZoN/EditeurPDF"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
@@ -36,6 +36,38 @@ DOWNLOAD_URL = f"https://github.com/{REPO}/releases/download/{{tag}}/{{name}}"
 EXE_NAME = "EditeurPDF.exe"
 MANIFEST_NAME = "update.json"
 SIGNATURE_NAME = "update.json.sig"
+
+# Nouveautés affichées après une mise à jour (texte intégré à l'application, jamais lu sur Internet).
+# Ajoutez une entrée à chaque nouvelle version, la plus récente en premier.
+CHANGELOG = [
+    ("0.38", [
+        "Nouvelle fenêtre « Quoi de neuf » : après chaque mise à jour, elle explique ce qui a changé.",
+        "Correctif : l'outil « Modifier texte » ne plante plus sur certains PDF (erreur « fontbuffer »). "
+        "En cas d'échec, votre document n'était pas modifié.",
+        "Le texte modifié conserve plus souvent la police d'origine du document.",
+    ]),
+    ("0.37", [
+        "Mise à jour en un clic : le bouton rouge télécharge, vérifie et installe la nouvelle version, "
+        "puis propose de redémarrer.",
+        "Les mises à jour sont signées : seule une version publiée par le développeur peut être installée.",
+    ]),
+    ("0.36", ["Message de bienvenue au premier lancement."]),
+]
+
+
+def changes_since(previous):
+    """Nouveautés des versions plus récentes que `previous` (None : seulement la version actuelle)."""
+    cur = parse_version(VERSION)
+    prev = parse_version(previous) if previous else None
+    out = []
+    for ver, items in CHANGELOG:
+        v = parse_version(ver)
+        if v is None or v > cur:
+            continue
+        if (prev is None and v == cur) or (prev is not None and v > prev):
+            out.append((fmt(v), items))
+    return out
+
 
 # Clé publique Ed25519 (la clé privée correspondante n'est jamais publiée).
 PUBLIC_KEY_B64 = "Ng9Rx1PDmTBhfC+63j9Fa1tyx9pvXOKeppN1OZ8W9Fc="

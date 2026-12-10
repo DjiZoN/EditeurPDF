@@ -1,4 +1,4 @@
-# Éditeur PDF — V0.37
+# Éditeur PDF — V0.38
 
 Un éditeur PDF qui fonctionne entièrement sur votre ordinateur, avec un thème sombre.
 
@@ -29,7 +29,7 @@ Le bouton « Exporter une copie aplatie » fusionne les signatures, les annotati
 
 Au démarrage, l'application vérifie s'il existe une nouvelle version sur GitHub. Le résultat s'affiche dans le bouton en haut à droite :
 
-- **en rouge** « Mettre à jour : V0.37 → V0.38 » : cliquez, confirmez, et l'application télécharge la nouvelle version, vérifie sa signature et son empreinte, l'installe, puis propose de redémarrer (le bouton devient vert « Redémarrer en V0.38 ») ;
+- **en rouge** « Mettre à jour : V0.37 → V0.38 » : cliquez, confirmez, et l'application télécharge la nouvelle version, vérifie sa signature et son empreinte, l'installe, puis propose de redémarrer (le bouton devient vert « Redémarrer en V0.38 »). Au redémarrage, une fenêtre explique ce que fait la mise à jour ;
 - **en gris** « Version à jour V0.xx » (cliquez pour vérifier de nouveau).
 
 La mise à jour automatique fonctionne à partir de la V0.37. Si `EditeurPDF.exe` est dans un dossier protégé (ex. `C:\Program Files`), l'application propose d'ouvrir la page de téléchargement à la place.
@@ -50,9 +50,9 @@ La mise à jour automatique fonctionne à partir de la V0.37. Si `EditeurPDF.exe
 
 La clé privée de signature se trouve dans `Documents\EditeurPDF-signature\signing_key.pem`. **Gardez-en une copie de sauvegarde** (clé USB…) et ne la partagez jamais : sans elle, impossible de publier des mises à jour automatiques.
 
-1. Changez `VERSION` dans `updater.py` (par exemple `0.38`). Gardez deux chiffres après le point : 0.38, 0.40…
+1. Dans `updater.py`, changez `VERSION` (par exemple `0.39` ; gardez deux chiffres après le point : 0.39, 0.40…) et ajoutez en haut de `CHANGELOG` la liste des nouveautés. Elle s'affiche dans la fenêtre « Mise à jour réussie » au premier lancement après la mise à jour.
 2. Faites un commit.
-3. Lancez `.\publish.ps1 -Version 0.38 -Notes "Nouveautés…"` : il compile, signe, pousse la branche et crée la release GitHub.
+3. Lancez `.\publish.ps1 -Version 0.39 -Notes "Nouveautés…"` : il compile, signe, pousse la branche et crée la release GitHub.
 
 ## Recompiler
 

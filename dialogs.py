@@ -1,5 +1,6 @@
 """Boîtes de dialogue : texte, signature, propriétés de champs."""
 import os
+from html import escape as html_escape
 
 from PySide6.QtCore import Qt, QPointF, QRectF, QBuffer, QIODevice, QByteArray, QSize, Signal
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QImage, QPainter, QPainterPath, QPen,
@@ -579,6 +580,50 @@ class WelcomeDialog(QDialog):
         tip.setAlignment(Qt.AlignCenter)
         lay.addWidget(tip)
         go = QPushButton("Commencer")
+        go.setObjectName("primary")
+        go.setCursor(Qt.PointingHandCursor)
+        go.setMinimumHeight(38)
+        go.clicked.connect(self.accept)
+        lay.addWidget(go)
+
+
+class WhatsNewDialog(QDialog):
+    """Affichée une fois après une mise à jour : explique ce qui a changé."""
+
+    def __init__(self, parent, version_text, changes, logo_pixmap=None):
+        super().__init__(parent)
+        self.setWindowTitle("Mise à jour installée")
+        self.setFixedWidth(520)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(32, 28, 32, 24)
+        lay.setSpacing(12)
+        if logo_pixmap is not None:
+            logo = QLabel()
+            logo.setPixmap(logo_pixmap)
+            logo.setAlignment(Qt.AlignCenter)
+            lay.addWidget(logo)
+        title = QLabel("Mise à jour réussie !")
+        title.setAlignment(Qt.AlignCenter)
+        title.setStyleSheet("font-size: 18pt; font-weight: 700;")
+        lay.addWidget(title)
+        ver = QLabel(f"Vous utilisez maintenant la {version_text}")
+        ver.setAlignment(Qt.AlignCenter)
+        ver.setObjectName("muted")
+        lay.addWidget(ver)
+        html = ""
+        for v, items in changes:
+            if len(changes) > 1:
+                html += f"<p style='margin-bottom:0'><b>Nouveautés de la {html_escape(v)}</b></p>"
+            else:
+                html += "<p style='margin-bottom:0'><b>Ce que fait cette mise à jour :</b></p>"
+            html += "<ul style='margin-left:-20px'>" + "".join(
+                f"<li style='margin-bottom:4px'>{html_escape(t)}</li>" for t in items) + "</ul>"
+        body = QLabel(html)
+        body.setWordWrap(True)
+        body.setTextFormat(Qt.RichText)
+        body.setStyleSheet("font-size: 10.5pt; line-height: 140%;")
+        lay.addWidget(body)
+        go = QPushButton("Continuer")
         go.setObjectName("primary")
         go.setCursor(Qt.PointingHandCursor)
         go.setMinimumHeight(38)
