@@ -712,9 +712,18 @@ class MainWindow(QMainWindow):
         """Ferme (en proposant d'enregistrer) puis relance l'exe mis à jour."""
         if not self.confirm_discard():
             return
-        from PySide6.QtCore import QProcess
+        from PySide6.QtCore import QProcess, QProcessEnvironment
         args = [self.path] if (self.path and os.path.exists(self.path)) else []
-        if QProcess.startDetached(sys.executable, args):
+        proc = QProcess()
+        proc.setProgram(sys.executable)
+        proc.setArguments(args)
+        env = QProcessEnvironment.systemEnvironment()
+        # Sinon le nouvel exe (PyInstaller onefile) réutilise le dossier temporaire de l'ancien,
+        # qui est supprimé à sa fermeture -> plantage au démarrage.
+        env.insert("PYINSTALLER_RESET_ENVIRONMENT", "1")
+        proc.setProcessEnvironment(env)
+        ok = proc.startDetached()
+        if (ok[0] if isinstance(ok, tuple) else ok):
             self._skip_close_confirm = True
             self.close()
         else:
