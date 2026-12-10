@@ -527,3 +527,60 @@ class FieldDialog(QDialog):
         return dict(name=name.strip(), value=self.value.text() if self.value else "",
                     options=opts, multiline=self.multi.isChecked() if self.multi else False,
                     fontsize=self.fontsize.value() if self.fontsize else 0)
+
+
+# ------------------------------------------------------------------ bienvenue
+class WelcomeDialog(QDialog):
+    """Message affiché une seule fois, au tout premier lancement."""
+
+    REPO_URL = "https://github.com/DjiZoN/EditeurPDF"  # adresse fixe
+
+    def __init__(self, parent, version_text, logo_pixmap=None):
+        super().__init__(parent)
+        self.setWindowTitle("Bienvenue")
+        self.setFixedWidth(520)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(32, 28, 32, 24)
+        lay.setSpacing(12)
+        if logo_pixmap is not None:
+            logo = QLabel()
+            logo.setPixmap(logo_pixmap)
+            logo.setAlignment(Qt.AlignCenter)
+            lay.addWidget(logo)
+        title = QLabel("Bienvenue dans Éditeur PDF !")
+        title.setAlignment(Qt.AlignCenter)
+        title.setStyleSheet("font-size: 18pt; font-weight: 700;")
+        lay.addWidget(title)
+        ver = QLabel(version_text)
+        ver.setAlignment(Qt.AlignCenter)
+        ver.setObjectName("muted")
+        lay.addWidget(ver)
+        body = QLabel(
+            "<p>Éditeur PDF est un <b>lecteur et éditeur de fichiers PDF gratuit et open source</b>.</p>"
+            "<p>Avec lui, vous pouvez :</p>"
+            "<ul style='margin-left:-20px'>"
+            "<li>lire vos documents PDF&nbsp;;</li>"
+            "<li>modifier le texte existant et en ajouter directement sur la page&nbsp;;</li>"
+            "<li>signer vos documents&nbsp;;</li>"
+            "<li>remplir et créer des formulaires (champs, cases à cocher, choix de réponse)&nbsp;;</li>"
+            "<li>annoter, surligner et organiser les pages.</li>"
+            "</ul>"
+            "<p>Vos fichiers restent <b>sur votre ordinateur</b> : ils ne sont jamais envoyés sur Internet. "
+            "Seule la vérification des mises à jour consulte GitHub.</p>"
+            f"<p>Le code source est public : <a href='{self.REPO_URL}' style='color:#a99cff'>"
+            "github.com/DjiZoN/EditeurPDF</a></p>")
+        body.setWordWrap(True)
+        body.setTextFormat(Qt.RichText)
+        body.setOpenExternalLinks(True)
+        body.setStyleSheet("font-size: 10.5pt; line-height: 140%;")
+        lay.addWidget(body)
+        tip = QLabel("Astuce : survolez un outil pour voir à quoi il sert.")
+        tip.setObjectName("muted")
+        tip.setAlignment(Qt.AlignCenter)
+        lay.addWidget(tip)
+        go = QPushButton("Commencer")
+        go.setObjectName("primary")
+        go.setCursor(Qt.PointingHandCursor)
+        go.setMinimumHeight(38)
+        go.clicked.connect(self.accept)
+        lay.addWidget(go)
