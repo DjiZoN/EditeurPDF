@@ -20,7 +20,7 @@ except Exception:  # pragma: no cover
 import pdf_core as C
 import updater
 import viewer as V
-from dialogs import ColorButton, SignatureDialog, qcolor_to_rgb
+from dialogs import ColorButton, SignatureDialog, WelcomeDialog, qcolor_to_rgb
 
 APP = "Éditeur PDF"
 TEXT = "#e7e9f1"
@@ -249,6 +249,15 @@ class MainWindow(QMainWindow):
         self._update_enabled()
         self.update_state = None
         QTimer.singleShot(800, self.check_updates)
+        if not self.settings.value("welcome_done", False, type=bool):
+            QTimer.singleShot(350, self.show_welcome)
+
+    def show_welcome(self):
+        """Message de bienvenue : une seule fois, au tout premier lancement."""
+        self.settings.setValue("welcome_done", True)  # enregistré avant : ne réapparaît jamais
+        self.settings.sync()
+        ver = "Version " + updater.fmt(updater.parse_version(updater.VERSION))
+        WelcomeDialog(self, ver, icon("mdi6.file-pdf-box", ACCENT).pixmap(64, 64)).exec()
 
     # ------------------------------------------------------------ construction UI
     def _hbtn(self, text, ic, slot, tip="", primary=False):

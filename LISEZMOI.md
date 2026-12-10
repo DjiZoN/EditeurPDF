@@ -1,4 +1,4 @@
-# Éditeur PDF — V0.35
+# Éditeur PDF — V0.36
 
 Un éditeur PDF qui fonctionne entièrement sur votre ordinateur, avec un thème sombre.
 

@@ -16,7 +16,7 @@ import urllib.request
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-VERSION = "0.35"
+VERSION = "0.36"
 REPO = "DjiZoN/EditeurPDF"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
