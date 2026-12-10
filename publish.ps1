@@ -1,4 +1,4 @@
-# Compile, signe et publie une nouvelle version sur GitHub.
+﻿# Compile, signe et publie une nouvelle version sur GitHub.
 # Usage : .\publish.ps1 -Version 0.38 [-Notes "Nouveautés…"]
 param(
   [Parameter(Mandatory = $true)][string]$Version,
