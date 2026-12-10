@@ -1,4 +1,4 @@
-# Éditeur PDF — V0.38
+# Éditeur PDF — V0.39
 
 Un éditeur PDF qui fonctionne entièrement sur votre ordinateur, avec un thème sombre.
 
@@ -19,9 +19,10 @@ Vous pouvez aussi faire glisser un PDF sur l'exécutable ou dans la fenêtre.
 | Surligner, Souligner, Barrer, Note, Crayon | Annotations. |
 | Rectangle, Ellipse, Ligne, Flèche | Formes. Réglez la couleur, l'épaisseur et le remplissage dans la barre de style. |
 | Effacer zone / Caviarder | Le contenu de la zone est supprimé définitivement (fond blanc ou bloc noir). |
-| Pages (panneau de droite) | Pivoter, déplacer, insérer une page blanche, insérer un autre PDF, dupliquer ou supprimer une page. |
+| Pages (panneau de droite) | Pivoter, déplacer, insérer une page blanche, insérer un autre PDF, dupliquer ou supprimer une page. Glissez un PDF (ou une image) sur l'aperçu des pages : ses pages sont ajoutées à l'endroit où vous le lâchez (une ligne violette l'indique). |
+| Onglets | Chaque PDF ouvert a son onglet (zoom, position et historique d'annulation séparés). Glisser un PDF sur la page l'ouvre dans un nouvel onglet ; le « + » ou Ctrl+O en ouvre un ou plusieurs. |
 
-Les autres raccourcis : Ctrl+Z / Ctrl+Y (annuler / rétablir), Ctrl+S (enregistrer), Ctrl+molette (zoom) et le clic molette pour vous déplacer dans la page.
+Les autres raccourcis : Ctrl+Z / Ctrl+Y (annuler / rétablir), Ctrl+S (enregistrer), Ctrl+N (nouveau document), Ctrl+W (fermer l'onglet), Ctrl+Tab / Ctrl+Maj+Tab (onglet suivant / précédent), Ctrl+molette (zoom) et le clic molette pour vous déplacer dans la page.
 
 Le bouton « Exporter une copie aplatie » fusionne les signatures, les annotations et les champs dans la page. Le document final ne peut alors plus être modifié.
 
