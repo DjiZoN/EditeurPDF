@@ -16,3 +16,4 @@ app.png
 *.key
 *.pem
 release/
+release-*/

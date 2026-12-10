@@ -248,6 +248,8 @@ class MainWindow(QMainWindow):
         self.select_tool(V.SELECT)
         self._update_enabled()
         self.update_state = None
+        updater.cleanup_previous()
+        QTimer.singleShot(6000, updater.cleanup_previous)  # l'ancienne version peut encore se fermer
         QTimer.singleShot(800, self.check_updates)
         if not self.settings.value("welcome_done", False, type=bool):
             QTimer.singleShot(350, self.show_welcome)
@@ -604,6 +606,11 @@ class MainWindow(QMainWindow):
         "muted": "QToolButton#versionBtn{background:#1f2029;border:1px solid #2a2d3a;border-radius:9px;"
                  "padding:5px 12px;color:#7d84a0;}"
                  "QToolButton#versionBtn:hover{border-color:#4a4f68;color:#9aa0b4;}",
+        "busy": "QToolButton#versionBtn{background:#2c2a4a;border:1px solid #8b7cff;border-radius:9px;"
+                "padding:5px 12px;color:#d6d0ff;font-weight:600;}",
+        "ready": "QToolButton#versionBtn{background:#12351f;border:1px solid #22c55e;border-radius:9px;"
+                 "padding:5px 12px;color:#4ade80;font-weight:700;}"
+                 "QToolButton#versionBtn:hover{background:#174527;}",
     }
 
     def _set_version_ui(self, text, style, ic, color, tip):
@@ -611,25 +618,30 @@ class MainWindow(QMainWindow):
         self.version_btn.setStyleSheet(self.VERSION_STYLES[style])
         self.version_btn.setIcon(icon(ic, color))
         self.version_btn.setToolTip(tip)
+        self.version_btn.setMinimumWidth(self.version_btn.sizeHint().width())  # jamais de texte tronqué
+
+    def _cur(self):
+        return updater.fmt(updater.parse_version(updater.VERSION))
 
     def check_updates(self):
-        cur = updater.fmt(updater.parse_version(updater.VERSION))
-        self._set_version_ui(f"{cur} · vérification…", "muted", "mdi6.sync", "#7d84a0",
+        self._set_version_ui(f"{self._cur()} · vérification…", "muted", "mdi6.sync", "#7d84a0",
                              "Recherche d'une mise à jour sur GitHub…")
         self.version_btn.setEnabled(False)
         self._checker = updater.UpdateChecker(self)
         self._checker.done.connect(self._update_result)
         self._checker.start()
 
-    def _update_result(self, state, latest):
+    def _update_result(self, state, latest, tag):
         self.version_btn.setEnabled(True)
         self.update_state = state
-        cur = updater.fmt(updater.parse_version(updater.VERSION))
+        self.update_latest, self.update_tag = latest, tag
+        cur = self._cur()
         if state == "update":
             new = updater.fmt(latest)
-            self._set_version_ui(f"Mise à jour disponible : {cur} → {new}", "update", "mdi6.update",
-                                 "#ff6b6b", f"Version actuelle : {cur}\nDernière version : {new}\n\n"
-                                 "Cliquez pour ouvrir la page officielle de téléchargement (GitHub).")
+            how = ("Cliquez pour télécharger, vérifier et installer la mise à jour."
+                   if updater.can_self_update() else "Cliquez pour ouvrir la page de téléchargement (GitHub).")
+            self._set_version_ui(f"Mettre à jour : {cur} → {new}", "update", "mdi6.update",
+                                 "#ff6b6b", f"Version actuelle : {cur}\nDernière version : {new}\n\n{how}")
         elif state == "uptodate":
             self._set_version_ui(f"Version à jour {cur}", "muted", "mdi6.check-circle-outline", "#7d84a0",
                                  "Vous avez la dernière version. Cliquez pour vérifier de nouveau.")
@@ -637,13 +649,76 @@ class MainWindow(QMainWindow):
             self._set_version_ui(f"{cur} · vérification impossible", "muted", "mdi6.cloud-off-outline",
                                  "#7d84a0", "Impossible de joindre GitHub (hors ligne ?). Cliquez pour réessayer.")
 
+    def _open_releases_page(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl(updater.RELEASES_URL))  # adresse fixe, jamais issue du réseau
+
     def _version_clicked(self):
-        if self.update_state == "update":
-            from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
-            QDesktopServices.openUrl(QUrl(updater.RELEASES_URL))  # adresse fixe, jamais issue du réseau
+        if self.update_state == "ready":
+            self.restart_app()
+        elif self.update_state == "update":
+            if not updater.can_self_update():
+                self._open_releases_page()
+                return
+            new = updater.fmt(self.update_latest)
+            r = QMessageBox.question(
+                self, "Mise à jour", f"Installer la version {new} ?\n\n"
+                "La mise à jour sera téléchargée depuis GitHub, sa signature et son empreinte seront "
+                "vérifiées, puis elle remplacera la version actuelle.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if r == QMessageBox.Yes:
+                self.start_update()
         else:
             self.check_updates()
+
+    def start_update(self):
+        self.update_state = "busy"
+        self.version_btn.setEnabled(False)
+        self._set_version_ui("Préparation…", "busy", "mdi6.download", "#d6d0ff", "Mise à jour en cours…")
+        self._installer = updater.UpdateInstaller(self.update_tag, self.update_latest, self)
+        self._installer.stage.connect(lambda s: self.version_btn.setText(s))
+        self._installer.progress.connect(lambda p: self.version_btn.setText(f"Téléchargement… {p} %"))
+        self._installer.finished_ok.connect(self._update_installed)
+        self._installer.failed.connect(self._update_failed)
+        self._installer.start()
+
+    def _update_installed(self, path):
+        self.update_state = "ready"
+        self.version_btn.setEnabled(True)
+        new = updater.fmt(self.update_latest)
+        self._set_version_ui(f"Redémarrer en {new}", "ready", "mdi6.restart", "#4ade80",
+                             "Mise à jour installée et vérifiée. Cliquez pour redémarrer.")
+        r = QMessageBox.question(self, "Mise à jour installée",
+                                 f"La version {new} est installée et vérifiée ✔\n\nRedémarrer maintenant ?",
+                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if r == QMessageBox.Yes:
+            self.restart_app()
+
+    def _update_failed(self, msg):
+        self.update_state = "update"
+        self.version_btn.setEnabled(True)
+        new = updater.fmt(self.update_latest)
+        self._set_version_ui(f"Mettre à jour : {self._cur()} → {new}", "update", "mdi6.update",
+                             "#ff6b6b", "La dernière tentative a échoué. Cliquez pour réessayer.")
+        box = QMessageBox(QMessageBox.Warning, "Mise à jour", msg + "\n\nVotre version actuelle n'a pas été modifiée.",
+                          QMessageBox.Close, self)
+        page = box.addButton("Ouvrir la page de téléchargement", QMessageBox.ActionRole)
+        box.exec()
+        if box.clickedButton() is page:
+            self._open_releases_page()
+
+    def restart_app(self):
+        """Ferme (en proposant d'enregistrer) puis relance l'exe mis à jour."""
+        if not self.confirm_discard():
+            return
+        from PySide6.QtCore import QProcess
+        args = [self.path] if (self.path and os.path.exists(self.path)) else []
+        if QProcess.startDetached(sys.executable, args):
+            self._skip_close_confirm = True
+            self.close()
+        else:
+            QMessageBox.warning(self, APP, "Impossible de redémarrer automatiquement : relancez l'application.")
 
     def toast(self, msg, ms=4000):
         self.toast_lbl.setText(msg)
@@ -887,7 +962,7 @@ class MainWindow(QMainWindow):
         return r == QMessageBox.Discard
 
     def closeEvent(self, e):
-        if self.confirm_discard():
+        if getattr(self, "_skip_close_confirm", False) or self.confirm_discard():
             e.accept()
         else:
             e.ignore()
