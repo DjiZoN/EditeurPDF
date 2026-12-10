@@ -68,13 +68,22 @@ def int_to_rgb(c):
     return ((c >> 16) & 255) / 255.0, ((c >> 8) & 255) / 255.0, (c & 255) / 255.0
 
 
+def _font_key(name):
+    """'ABCDEF+Arial-BoldMT' et 'Arial Bold' -> 'arialbold' (pour comparer les noms de police)."""
+    n = re.sub(r"[^a-z0-9]", "", name.split("+")[-1].lower())
+    for suffix in ("regular", "mt", "ps"):
+        if n.endswith(suffix) and len(n) > len(suffix):
+            n = n[: -len(suffix)]
+    return n
+
+
 def original_font(doc, page, span, text):
     """Essaie de réutiliser la police intégrée du span si elle contient tous les caractères."""
-    want = span.get("font", "").split("+")[-1]
+    want = _font_key(span.get("font", ""))
     try:
         for f in page.get_fonts(full=True):
             xref, ext, basefont = f[0], f[1], f[3]
-            if basefont.split("+")[-1] != want or ext in ("n/a", "", None):
+            if _font_key(basefont) != want or ext in ("n/a", "", None):
                 continue
             name, ext2, _t, buf = doc.extract_font(xref)
             if not buf or ext2 not in ("ttf", "otf", "cff", "pfa", "pfb"):
@@ -123,10 +132,15 @@ def replace_span(doc, page, span, direction, new_text, family, size, color, bold
     kw = dict(fontsize=size, color=color, rotate=rot)
     orig = original_font(doc, page, span, new_text) if use_original else None
     if orig:
-        page.insert_text(origin, new_text, fontname=orig[0], fontbuffer=orig[1], **kw)
-    else:
-        fname, ffile = font_for(family, bold, italic)
-        page.insert_text(origin, new_text, fontname=fname, fontfile=ffile, **kw)
+        try:
+            # insert_text n'accepte pas de buffer : on enregistre d'abord la police dans la page
+            page.insert_font(fontname=orig[0], fontbuffer=orig[1])
+            page.insert_text(origin, new_text, fontname=orig[0], **kw)
+            return
+        except Exception:
+            pass  # police d'origine inutilisable : on prend la police Windows équivalente
+    fname, ffile = font_for(family, bold, italic)
+    page.insert_text(origin, new_text, fontname=fname, fontfile=ffile, **kw)
 
 
 _MEASURE = {}
