@@ -601,7 +601,9 @@ class MainWindow(QMainWindow):
         self.thumbs.setAcceptDrops(True)
         self.thumbs.viewport().setAcceptDrops(True)
         self.thumbs.setIconSize(QSize(130, 170))
-        self.thumbs.setSpacing(4)
+        # Case fixe : miniature (130×170 max) + numéro dessous, quelle que soit la taille de la page
+        self.thumbs.setGridSize(QSize(150, 206))
+        self.thumbs.setUniformItemSizes(True)
         self.thumbs.setResizeMode(QListWidget.Adjust)
         self.thumbs.currentRowChanged.connect(self._thumb_clicked)
         lay.addWidget(self.thumbs, 1)
@@ -1432,7 +1434,7 @@ class MainWindow(QMainWindow):
         self.thumbs.blockSignals(True)
         self.thumbs.clear()
         if self.doc:
-            ph = QPixmap(110, 140)
+            ph = QPixmap(130, 170)
             ph.fill(QColor("#2a2d3a"))
             for i in range(len(self.doc)):
                 it = QListWidgetItem(QIcon(ph), str(i + 1))
