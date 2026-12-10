@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QTabBar, QToolButton, QVBoxLayout, QWidget)
 
 try:
     import qtawesome as qta
@@ -201,14 +201,137 @@ MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao�
           "octobre", "novembre", "décembre"]
 
 
+PDF_DROP_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
+
+
+class PagesList(QListWidget):
+    """Aperçu des pages : on peut y glisser des PDF pour ajouter leurs pages au document."""
+
+    def __init__(self, win, **kw):
+        super().__init__(**kw)
+        self.win = win
+        self.drop_row = None  # position d'insertion pendant le glisser (0..count)
+        self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)
+
+    def _files(self, e):
+        if not e.mimeData().hasUrls():
+            return []
+        return [u.toLocalFile() for u in e.mimeData().urls()
+                if u.isLocalFile() and u.toLocalFile().lower().endswith(PDF_DROP_EXT)
+                and os.path.isfile(u.toLocalFile())]
+
+    def _row_at(self, pos):
+        it = self.itemAt(pos)
+        if it is None:
+            return self.count()
+        r = self.visualItemRect(it)
+        row = self.row(it)
+        return row + 1 if pos.y() > r.center().y() else row
+
+    def dragEnterEvent(self, e):
+        if self._files(e):
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        if not self._files(e):
+            e.ignore()
+            return
+        e.acceptProposedAction()
+        row = self._row_at(e.position().toPoint()) if self.win.doc else None
+        if row != self.drop_row:
+            self.drop_row = row
+            self.viewport().update()
+
+    def dragLeaveEvent(self, e):
+        self.drop_row = None
+        self.viewport().update()
+
+    def dropEvent(self, e):
+        files = self._files(e)
+        row, self.drop_row = self.drop_row, None
+        self.viewport().update()
+        if not files:
+            e.ignore()
+            return
+        e.acceptProposedAction()
+        if self.win.doc is None:  # aucun document : on ouvre simplement les fichiers
+            for fn in files:
+                self.win.open_path(fn)
+            return
+        self.win.insert_files(files, self.count() if row is None else row)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.drop_row is None:
+            return
+        if self.count() == 0:
+            y = 4
+        elif self.drop_row < self.count():
+            y = self.visualItemRect(self.item(self.drop_row)).top() - 3
+        else:
+            y = self.visualItemRect(self.item(self.count() - 1)).bottom() + 3
+        p = QPainter(self.viewport())
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ACCENT))
+        p.drawRoundedRect(6, y - 2, self.viewport().width() - 12, 4, 2, 2)
+        p.drawEllipse(2, y - 5, 10, 10)
+        p.end()
+
+
+DOC_TABS_STYLE = """
+QTabBar#docTabs { background: #16171e; }
+QTabBar#docTabs::tab { background: #1c1d26; color: #9aa0b4; border: none; border-right: 1px solid #262935;
+    border-top: 2px solid transparent; padding: 7px 10px 7px 14px; min-width: 90px; max-width: 240px; }
+QTabBar#docTabs::tab:hover { background: #23252f; color: #d8dbe6; }
+QTabBar#docTabs::tab:selected { background: #22242f; color: #ffffff; border-top: 2px solid #8b7cff; }
+QTabBar#docTabs::close-button { subcontrol-position: right; }
+"""
+
+
+class DocTab:
+    """Un document ouvert dans un onglet : son PDF, sa vue et son historique."""
+
+    def __init__(self, win, doc, path):
+        self.doc = doc
+        self.path = path
+        self.dirty = False
+        self.undo_stack, self.redo_stack = [], []
+        self.view = V.PdfView(win)
+        self.view.pageChanged.connect(lambda i: win._page_changed(i) if win.cur is self else None)
+
+    def title(self):
+        return os.path.basename(self.path) if self.path else "Sans titre.pdf"
+
+
 class MainWindow(QMainWindow):
+    # Le document actif : ces attributs renvoient à l'onglet courant.
+    def _tab_attr(name, default=None):
+        def get(self):
+            return getattr(self.cur, name) if self.cur else default
+
+        def set_(self, value):
+            if self.cur:
+                setattr(self.cur, name, value)
+        return property(get, set_)
+
+    doc = _tab_attr("doc")
+    path = _tab_attr("path")
+    dirty = _tab_attr("dirty", False)
+    undo_stack = property(lambda self: self.cur.undo_stack if self.cur else [])
+    redo_stack = property(lambda self: self.cur.redo_stack if self.cur else [])
+    view = property(lambda self: self.cur.view if self.cur else self.idle_view)
+    del _tab_attr
+
     def __init__(self):
         super().__init__()
         self.settings = QSettings("EditeurPDF", "EditeurPDF")
-        self.doc = None
-        self.path = None
-        self.dirty = False
-        self.undo_stack, self.redo_stack = [], []
+        self.tabs = []
+        self.cur = None
+        self.tool_key = V.SELECT
         self.thumb_queue = []
         self.setWindowTitle(APP)
         self.resize(1440, 900)
@@ -225,12 +348,15 @@ class MainWindow(QMainWindow):
         body.setSpacing(0)
         root.addLayout(body, 1)
         body.addWidget(self._build_sidebar())
+        center = QVBoxLayout()
+        center.setSpacing(0)
+        center.addWidget(self._build_tabbar())
         self.stack = QStackedWidget()
-        self.view = V.PdfView(self)
-        self.view.pageChanged.connect(self._page_changed)
-        self.stack.addWidget(self._build_welcome())
-        self.stack.addWidget(self.view)
-        body.addWidget(self.stack, 1)
+        self.idle_view = V.PdfView(self)  # vue vide utilisée quand aucun document n'est ouvert
+        self.welcome_page = self._build_welcome()
+        self.stack.addWidget(self.welcome_page)
+        center.addWidget(self.stack, 1)
+        body.addLayout(center, 1)
         body.addWidget(self._build_pages_panel())
 
         sb = self.statusBar()
@@ -466,11 +592,14 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(10, 4, 10, 10)
         lay.setSpacing(6)
         lay.addWidget(QLabel("PAGES", objectName="section"))
-        self.thumbs = QListWidget(objectName="thumbs")
+        self.thumbs = PagesList(self, objectName="thumbs")
+        self.thumbs.setToolTip("Glissez un PDF ici pour ajouter ses pages à ce document")
         self.thumbs.setViewMode(QListWidget.IconMode)
         self.thumbs.setFlow(QListWidget.TopToBottom)
         self.thumbs.setWrapping(False)
-        self.thumbs.setMovement(QListWidget.Static)
+        self.thumbs.setMovement(QListWidget.Static)  # (désactive les dépôts : on les réactive ci-dessous)
+        self.thumbs.setAcceptDrops(True)
+        self.thumbs.viewport().setAcceptDrops(True)
         self.thumbs.setIconSize(QSize(130, 170))
         self.thumbs.setSpacing(4)
         self.thumbs.setResizeMode(QListWidget.Adjust)
@@ -493,6 +622,128 @@ class MainWindow(QMainWindow):
             grid.addWidget(b, n // 4, n % 4)
         lay.addLayout(grid)
         return f
+
+    def _build_tabbar(self):
+        self.tab_row = QFrame(objectName="tabRow")
+        self.tab_row.setStyleSheet("QFrame#tabRow { background: #16171e; border-bottom: 1px solid #262935; }"
+                                   + DOC_TABS_STYLE)
+        lay = QHBoxLayout(self.tab_row)
+        lay.setContentsMargins(0, 0, 6, 0)
+        lay.setSpacing(4)
+        self.tabbar = QTabBar(objectName="docTabs")
+        self.tabbar.setTabsClosable(True)
+        self.tabbar.setMovable(True)
+        self.tabbar.setExpanding(False)
+        self.tabbar.setDocumentMode(True)
+        self.tabbar.setElideMode(Qt.ElideMiddle)
+        self.tabbar.setUsesScrollButtons(True)
+        self.tabbar.currentChanged.connect(self._tab_changed)
+        self.tabbar.tabCloseRequested.connect(lambda i: self.close_tab(self._tab_at(i)))
+        self.tabbar.tabMoved.connect(self._tab_moved)
+        lay.addWidget(self.tabbar)
+        plus = QToolButton(objectName="hbtn")
+        plus.setIcon(icon("mdi6.plus"))
+        plus.setToolTip("Ouvrir un autre PDF dans un nouvel onglet (Ctrl+O)")
+        plus.setCursor(Qt.PointingHandCursor)
+        plus.clicked.connect(self.open_dialog)
+        lay.addWidget(plus)
+        lay.addStretch()
+        self.tab_row.hide()
+        return self.tab_row
+
+    def _tab_at(self, i):
+        return self.tabbar.tabData(i)
+
+    def _tab_index(self, tab):
+        for i in range(self.tabbar.count()):
+            if self.tabbar.tabData(i) is tab:
+                return i
+        return -1
+
+    def _tab_moved(self, *_):
+        self.tabs = [self.tabbar.tabData(i) for i in range(self.tabbar.count())]
+
+    def _tab_changed(self, i):
+        tab = self._tab_at(i) if i >= 0 else None
+        if tab is self.cur:
+            return
+        if self.cur:
+            self.cur.view.close_inline(True)
+        self.cur = tab
+        if tab:
+            self.stack.setCurrentWidget(tab.view)
+            tab.view.set_tool(self.tool_key)
+            self.rebuild_thumbs()
+            self.page_total.setText(f"/ {len(tab.doc)}")
+            self.page_spin.setMaximum(len(tab.doc))
+            self._page_changed(self.cur_page())
+            self.zoom_changed(tab.view.zoom)
+        else:
+            self.rebuild_thumbs()
+            self.page_total.setText("/ 0")
+            self._refresh_recent()
+        self._update_enabled()
+        self.selection_changed(self.view.sel)
+
+    def add_tab(self, doc, path):
+        tab = DocTab(self, doc, path)
+        self.tabs.append(tab)
+        self.stack.addWidget(tab.view)
+        self.tabbar.blockSignals(True)  # addTab émet currentChanged avant que l'onglet ait ses données
+        i = self.tabbar.addTab(icon("mdi6.file-pdf-box", MUTED), tab.title())
+        self.tabbar.setTabData(i, tab)
+        close = QToolButton(objectName="tabClose")
+        close.setIcon(icon("mdi6.close", MUTED))
+        close.setIconSize(QSize(14, 14))
+        close.setFixedSize(20, 20)
+        close.setCursor(Qt.PointingHandCursor)
+        close.setToolTip("Fermer l'onglet (Ctrl+W)")
+        close.setStyleSheet("QToolButton#tabClose{background:transparent;border:none;border-radius:4px;}"
+                            "QToolButton#tabClose:hover{background:#3a1520;}")
+        close.clicked.connect(lambda _=False, t=tab: self.close_tab(t))
+        self.tabbar.setTabButton(i, QTabBar.RightSide, close)
+        self.tabbar.setCurrentIndex(i)
+        self.tabbar.blockSignals(False)
+        self.tab_row.show()
+        self._tab_changed(i)
+        return tab
+
+    def find_tab(self, path):
+        norm = os.path.normcase(os.path.abspath(path))
+        for t in self.tabs:
+            if t.path and os.path.normcase(os.path.abspath(t.path)) == norm:
+                return t
+        return None
+
+    def activate(self, tab):
+        i = self._tab_index(tab)
+        if i >= 0:
+            self.tabbar.setCurrentIndex(i)
+
+    def close_tab(self, tab=None):
+        tab = tab or self.cur
+        if tab is None:
+            return True
+        self.activate(tab)
+        if not self.confirm_discard():
+            return False
+        tab.view.close_inline(False)
+        i = self._tab_index(tab)
+        self.tabs.remove(tab)
+        self.stack.removeWidget(tab.view)
+        self.tabbar.removeTab(i)  # -> _tab_changed vers l'onglet voisin
+        tab.view.deleteLater()
+        if not self.tabs:
+            self.cur = None
+            self.tab_row.hide()
+            self._tab_changed(-1)
+            self.stack.setCurrentWidget(self.welcome_page)
+        return True
+
+    def cycle_tab(self, step):
+        n = self.tabbar.count()
+        if n > 1:
+            self.tabbar.setCurrentIndex((self.tabbar.currentIndex() + step) % n)
 
     def _build_welcome(self):
         w = QWidget()
@@ -564,7 +815,10 @@ class MainWindow(QMainWindow):
                         ("Ctrl++", lambda: self.view.set_zoom(self.view.zoom * 1.2)),
                         ("Ctrl+=", lambda: self.view.set_zoom(self.view.zoom * 1.2)),
                         ("Ctrl+-", lambda: self.view.set_zoom(self.view.zoom / 1.2)),
-                        ("Ctrl+0", lambda: self.view.fit_width())):
+                        ("Ctrl+0", lambda: self.view.fit_width()), ("Ctrl+N", self.new_doc),
+                        ("Ctrl+W", self.close_tab), ("Ctrl+F4", self.close_tab),
+                        ("Ctrl+Tab", lambda: self.cycle_tab(1)), ("Ctrl+PgDown", lambda: self.cycle_tab(1)),
+                        ("Ctrl+Shift+Tab", lambda: self.cycle_tab(-1)), ("Ctrl+PgUp", lambda: self.cycle_tab(-1))):
             QShortcut(QKeySequence(seq), self, activated=fn)
 
     def _tool_shortcut(self, key):
@@ -725,10 +979,10 @@ class MainWindow(QMainWindow):
 
     def restart_app(self):
         """Ferme (en proposant d'enregistrer) puis relance l'exe mis à jour."""
-        if not self.confirm_discard():
+        if not self.confirm_discard_all():
             return
         from PySide6.QtCore import QProcess, QProcessEnvironment
-        args = [self.path] if (self.path and os.path.exists(self.path)) else []
+        args = [t.path for t in self.tabs if t.path and os.path.exists(t.path)]
         proc = QProcess()
         proc.setProgram(sys.executable)
         proc.setArguments(args)
@@ -750,6 +1004,7 @@ class MainWindow(QMainWindow):
         self.toast_timer.start(ms)
 
     def select_tool(self, key):
+        self.tool_key = key
         b = self.tool_buttons.get(key)
         if b:
             b.setChecked(True)
@@ -813,8 +1068,11 @@ class MainWindow(QMainWindow):
         for b in self.tool_buttons.values():
             b.setEnabled(has)
         self.page_spin.setEnabled(has)
-        self.stack.setCurrentIndex(1 if has else 0)
-        name = os.path.basename(self.path) if self.path else ("Sans titre.pdf" if has else "")
+        name = self.cur.title() if has else ""
+        if has:
+            i = self._tab_index(self.cur)
+            self.tabbar.setTabText(i, ("● " if self.dirty else "") + name)
+            self.tabbar.setTabToolTip(i, self.path or "Document non enregistré")
         self.file_lbl.setText(("●  " if self.dirty else "") + name)
         self.setWindowTitle(f"{name}{' *' if self.dirty else ''} — {APP}" if has else APP)
 
@@ -823,16 +1081,18 @@ class MainWindow(QMainWindow):
         return self.settings.value("lastdir", os.path.expanduser("~/Documents"))
 
     def open_dialog(self):
-        if not self.confirm_discard():
-            return
-        fn, _ = QFileDialog.getOpenFileName(self, "Ouvrir un PDF", self._last_dir(),
-                                            "Documents PDF (*.pdf);;Images (*.png *.jpg *.jpeg);;Tous (*.*)")
-        if fn:
-            self.open_path(fn, confirmed=True)
+        files, _ = QFileDialog.getOpenFileNames(self, "Ouvrir un ou plusieurs PDF", self._last_dir(),
+                                                "Documents PDF (*.pdf);;Images (*.png *.jpg *.jpeg);;Tous (*.*)")
+        for fn in files:
+            self.open_path(fn)
 
     def open_path(self, fn, confirmed=False):
-        if not confirmed and not self.confirm_discard():
+        """Ouvre le fichier dans un nouvel onglet (ou affiche l'onglet s'il est déjà ouvert)."""
+        existing = self.find_tab(fn)
+        if existing:
+            self.activate(existing)
             return
+        path = None
         try:
             with open(fn, "rb") as f:
                 data = f.read()
@@ -850,36 +1110,29 @@ class MainWindow(QMainWindow):
             if not doc.is_pdf:
                 doc = pymupdf.open("pdf", doc.convert_to_pdf())
                 fn = os.path.splitext(fn)[0] + ".pdf"
-                self.path = None
             else:
-                self.path = fn
+                path = fn
         except Exception as e:
             QMessageBox.critical(self, APP, f"Impossible d'ouvrir le fichier :\n{e}")
             return
         self.settings.setValue("lastdir", os.path.dirname(fn))
-        if self.path:
+        if path:
             rec = [p for p in (self.settings.value("recent", []) or []) if p != fn]
             self.settings.setValue("recent", [fn] + rec[:7])
-        self._set_doc(doc)
+        self._set_doc(doc, path)
         self.view.fit_width() if self.view.viewport().width() < 900 else None
 
     def new_doc(self):
-        if not self.confirm_discard():
-            return
         doc = pymupdf.open()
         doc.new_page(width=612, height=792)
-        self.path = None
-        self._set_doc(doc)
+        self._set_doc(doc, None)
         self.dirty = True
         self._update_enabled()
 
-    def _set_doc(self, doc):
-        self.doc = doc
-        self.dirty = False
-        self.undo_stack.clear()
-        self.redo_stack.clear()
-        self.stack.setCurrentIndex(1)
-        self.view.set_document(doc)
+    def _set_doc(self, doc, path):
+        """Nouveau document : toujours dans un nouvel onglet."""
+        tab = self.add_tab(doc, path)
+        tab.view.set_document(doc)
         self.rebuild_thumbs()
         self.page_total.setText(f"/ {len(doc)}")
         self.page_spin.setMaximum(len(doc))
@@ -985,20 +1238,37 @@ class MainWindow(QMainWindow):
             return self.save()
         return r == QMessageBox.Discard
 
+    def confirm_discard_all(self):
+        """Propose d'enregistrer chaque onglet modifié. False si l'utilisateur annule."""
+        for tab in list(self.tabs):
+            if tab.dirty:
+                self.activate(tab)
+                if not self.confirm_discard():
+                    return False
+                tab.dirty = False  # déjà traité : ne plus redemander
+                self._update_enabled()
+        return True
+
     def closeEvent(self, e):
-        if getattr(self, "_skip_close_confirm", False) or self.confirm_discard():
+        if getattr(self, "_skip_close_confirm", False) or self.confirm_discard_all():
             e.accept()
         else:
             e.ignore()
 
+    @staticmethod
+    def _dropped_files(e):
+        if not e.mimeData().hasUrls():
+            return []
+        return [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()
+                and u.toLocalFile().lower().endswith(PDF_DROP_EXT) and os.path.isfile(u.toLocalFile())]
+
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls():
+        if self._dropped_files(e):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
-        if urls:
-            self.open_path(urls[0])
+        for fn in self._dropped_files(e):  # glissé sur la page : chaque fichier dans son onglet
+            self.open_path(fn)
 
     # ------------------------------------------------------------ modifications
     def do(self, fn, pages=None, keep_selection=False):
@@ -1128,6 +1398,35 @@ class MainWindow(QMainWindow):
         self.do(lambda: self.doc.insert_pdf(other, start_at=i + 1), None)
         self._pages_changed(i + 1)
 
+    def insert_files(self, files, at):
+        """Insère les pages de `files` (PDF ou images) avant la page `at` du document actif."""
+        others, bad = [], []
+        for fn in files:
+            try:
+                d = pymupdf.open(fn)
+                if d.needs_pass:
+                    raise ValueError("document protégé par mot de passe")
+                if not d.is_pdf:
+                    d = pymupdf.open("pdf", d.convert_to_pdf())
+                others.append(d)
+            except Exception as e:
+                bad.append(f"{os.path.basename(fn)} : {e}")
+        if bad:
+            QMessageBox.warning(self, APP, "Impossible d'ajouter :\n" + "\n".join(bad))
+        if not others:
+            return
+        at = max(0, min(at, len(self.doc)))
+        total = sum(len(d) for d in others)
+
+        def run():
+            pos = at
+            for d in others:
+                self.doc.insert_pdf(d, start_at=pos if pos < len(self.doc) else -1)
+                pos += len(d)
+        self.do(run, None)
+        self._pages_changed(at)
+        self.toast(f"{total} page{'s' if total > 1 else ''} ajoutée{'s' if total > 1 else ''} ✔")
+
     # ------------------------------------------------------------ miniatures
     def rebuild_thumbs(self):
         self.thumbs.blockSignals(True)
@@ -1202,7 +1501,7 @@ def main():
     w.show()
     args = [a for a in sys.argv[1:] if os.path.isfile(a)]
     if args:
-        QTimer.singleShot(100, lambda: w.open_path(args[0], confirmed=True))
+        QTimer.singleShot(100, lambda: [w.open_path(a) for a in args])
     sys.exit(app.exec())
 
 

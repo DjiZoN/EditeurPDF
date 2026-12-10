@@ -32,7 +32,8 @@ Modifiez le texte, signez, remplissez et créez des formulaires — sans compte,
 | ☑️ **Formulaires** | Remplir les formulaires existants et en créer : champs texte, cases à cocher, choix unique, listes déroulantes |
 | 🖍️ **Annotations** | Surligner, souligner, barrer, notes, crayon, crochet ✓ et croix ✗ |
 | 🔷 **Formes** | Rectangles, ellipses, lignes, flèches, zones de masquage |
-| 📑 **Pages** | Pivoter, réordonner, insérer, dupliquer et supprimer des pages |
+| 🗂️ **Onglets** | Plusieurs PDF ouverts en même temps, chacun avec son zoom et son historique |
+| 📑 **Pages** | Pivoter, réordonner, insérer, dupliquer et supprimer des pages ; glisser un PDF sur l'aperçu pour ajouter ses pages |
 | ↔️ **Édition directe** | Déplacer et redimensionner tout objet à la souris, annuler / rétablir |
 | 🔄 **Mise à jour en un clic** | Téléchargement, vérification de la signature et installation depuis l'application |
 

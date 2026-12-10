@@ -28,7 +28,7 @@ import urllib.request
 
 from PySide6.QtCore import QThread, Signal
 
-VERSION = "0.38"
+VERSION = "0.39"
 REPO = "DjiZoN/EditeurPDF"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
@@ -40,6 +40,13 @@ SIGNATURE_NAME = "update.json.sig"
 # Nouveautés affichées après une mise à jour (texte intégré à l'application, jamais lu sur Internet).
 # Ajoutez une entrée à chaque nouvelle version, la plus récente en premier.
 CHANGELOG = [
+    ("0.39", [
+        "Onglets : ouvrez plusieurs PDF en même temps et passez de l'un à l'autre en un clic "
+        "(Ctrl+Tab). Chaque onglet garde son zoom, sa position et son historique d'annulation.",
+        "Glissez un PDF sur l'aperçu des pages, à droite : ses pages sont ajoutées au document "
+        "ouvert, à l'endroit où vous le lâchez.",
+        "Ouvrir plusieurs fichiers d'un coup, et Ctrl+W pour fermer un onglet.",
+    ]),
     ("0.38", [
         "Nouvelle fenêtre « Quoi de neuf » : après chaque mise à jour, elle explique ce qui a changé.",
         "Correctif : l'outil « Modifier texte » ne plante plus sur certains PDF (erreur « fontbuffer »). "
