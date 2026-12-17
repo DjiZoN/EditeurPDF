@@ -68,6 +68,11 @@ Modifiez le texte, signez, remplissez et créez des formulaires — sans compte,
   Get-FileHash .\EditeurPDF.exe -Algorithm SHA256
   ```
 
+## 📜 Licence et confidentialité
+
+- Licence : [GNU AGPL-3.0](LICENSE).
+- Aucune donnée collectée : voir la [politique de confidentialité](CONFIDENTIALITE.md).
+
 ## 🛠️ Compiler depuis le code source
 
 ```powershell

@@ -1,4 +1,4 @@
-# Éditeur PDF — V0.39
+# Éditeur PDF — V0.40
 
 Un éditeur PDF qui fonctionne entièrement sur votre ordinateur, avec un thème sombre.
 
@@ -62,3 +62,12 @@ python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 .\build.ps1
 ```
+
+## Microsoft Store
+
+La version Store est un paquet MSIX créé par `build_store.ps1`. Installée depuis le Store, l'application ne se connecte jamais à Internet et n'affiche pas de bouton de mise à jour : c'est le Store qui la met à jour. Toutes les étapes de publication et les textes de la fiche sont dans [store/PUBLIER_SUR_LE_STORE.md](store/PUBLIER_SUR_LE_STORE.md).
+
+## Licence
+
+GNU AGPL-3.0 (voir [LICENSE](LICENSE)). Politique de confidentialité : [CONFIDENTIALITE.md](CONFIDENTIALITE.md).
+

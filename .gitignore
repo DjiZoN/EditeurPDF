@@ -17,3 +17,7 @@ app.png
 *.pem
 release/
 release-*/
+
+# Microsoft Store
+store/build/
+store/*.msix
