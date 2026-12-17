@@ -531,6 +531,11 @@ class FieldDialog(QDialog):
 
 
 # ------------------------------------------------------------------ bienvenue
+def _store():
+    import updater
+    return updater.STORE
+
+
 class WelcomeDialog(QDialog):
     """Message affiché une seule fois, au tout premier lancement."""
 
@@ -567,7 +572,8 @@ class WelcomeDialog(QDialog):
             "<li>annoter, surligner et organiser les pages.</li>"
             "</ul>"
             "<p>Vos fichiers restent <b>sur votre ordinateur</b> : ils ne sont jamais envoyés sur Internet. "
-            "Seule la vérification des mises à jour consulte GitHub.</p>"
+            + ("L'application ne se connecte jamais à Internet.</p>" if _store() else
+               "Seule la vérification des mises à jour consulte GitHub.</p>") +
             f"<p>Le code source est public : <a href='{self.REPO_URL}' style='color:#a99cff'>"
             "github.com/DjiZoN/EditeurPDF</a></p>")
         body.setWordWrap(True)

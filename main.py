@@ -374,9 +374,16 @@ class MainWindow(QMainWindow):
         self.select_tool(V.SELECT)
         self._update_enabled()
         self.update_state = None
-        updater.cleanup_previous()
-        QTimer.singleShot(6000, updater.cleanup_previous)  # l'ancienne version peut encore se fermer
-        QTimer.singleShot(800, self.check_updates)
+        if updater.STORE:
+            # Installée par le Microsoft Store : les mises à jour viennent du Store, aucune connexion.
+            self.update_state = "store"
+            self._set_version_ui(f"{self._cur()} · Microsoft Store", "muted", "mdi6.microsoft-windows",
+                                 "#7d84a0", "Les mises à jour sont installées automatiquement par le "
+                                 "Microsoft Store.")
+        else:
+            updater.cleanup_previous()
+            QTimer.singleShot(6000, updater.cleanup_previous)  # l'ancienne version peut encore se fermer
+            QTimer.singleShot(800, self.check_updates)
         if not self.settings.value("welcome_done", False, type=bool):
             self.settings.setValue("last_version", updater.VERSION)
             QTimer.singleShot(350, self.show_welcome)
@@ -926,6 +933,9 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl(updater.RELEASES_URL))  # adresse fixe, jamais issue du réseau
 
     def _version_clicked(self):
+        if self.update_state == "store":
+            self.toast("Les mises à jour sont gérées par le Microsoft Store")
+            return
         if self.update_state == "ready":
             self.restart_app()
         elif self.update_state == "update":

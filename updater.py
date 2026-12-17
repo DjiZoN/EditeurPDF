@@ -28,7 +28,7 @@ import urllib.request
 
 from PySide6.QtCore import QThread, Signal
 
-VERSION = "0.39"
+VERSION = "0.40"
 REPO = "DjiZoN/EditeurPDF"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
@@ -40,6 +40,11 @@ SIGNATURE_NAME = "update.json.sig"
 # Nouveautés affichées après une mise à jour (texte intégré à l'application, jamais lu sur Internet).
 # Ajoutez une entrée à chaque nouvelle version, la plus récente en premier.
 CHANGELOG = [
+    ("0.40", [
+        "Éditeur PDF est maintenant prêt pour le Microsoft Store : installée depuis le Store, "
+        "l'application est reconnue par Windows et se met à jour automatiquement.",
+        "Le projet est publié sous licence libre AGPL-3.0.",
+    ]),
     ("0.39", [
         "Onglets : ouvrez plusieurs PDF en même temps et passez de l'un à l'autre en un clic "
         "(Ctrl+Tab). Chaque onglet garde son zoom, sa position et son historique d'annulation.",
@@ -181,9 +186,29 @@ def verify_manifest(data, sig, expected_version, public_key_b64=PUBLIC_KEY_B64):
     return sha, size
 
 
+def _is_store_install():
+    """Vrai si l'application tourne depuis un paquet MSIX (installation par le Microsoft Store).
+
+    Dans ce cas, c'est le Store qui installe les mises à jour : l'application ne se connecte pas
+    à Internet et n'essaie jamais de se remplacer elle-même (règles du Store)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+        return rc != 15700  # 15700 = APPMODEL_ERROR_NO_PACKAGE : exe ordinaire
+    except Exception:
+        return False
+
+
+STORE = _is_store_install()
+
+
 def can_self_update():
-    """Possible seulement pour l'exe compilé (pas en lançant le code source)."""
-    return bool(getattr(sys, "frozen", False)) and sys.executable.lower().endswith(".exe")
+    """Possible seulement pour l'exe compilé distribué par GitHub (pas le Store, pas le code source)."""
+    return (not STORE and bool(getattr(sys, "frozen", False))
+            and sys.executable.lower().endswith(".exe"))
 
 
 def cleanup_previous():
